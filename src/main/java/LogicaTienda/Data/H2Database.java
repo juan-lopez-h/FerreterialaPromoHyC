@@ -83,6 +83,14 @@ public final class H2Database {
                         "estado_domicilio VARCHAR(50)"
                         + ")");
 
+                statement.execute("CREATE TABLE IF NOT EXISTS clientes (" +
+                        "identificacion VARCHAR(100) PRIMARY KEY, " +
+                        "nombre VARCHAR(255) NOT NULL, " +
+                        "tipo_documento VARCHAR(100) NOT NULL, " +
+                        "email VARCHAR(255), " +
+                        "telefono VARCHAR(100)"
+                        + ")");
+
                 statement.execute("CREATE TABLE IF NOT EXISTS app_meta (" +
                         "meta_key VARCHAR(100) PRIMARY KEY, " +
                         "meta_value VARCHAR(500) NOT NULL"

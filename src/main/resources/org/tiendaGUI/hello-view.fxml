@@ -61,24 +61,30 @@
                 mnemonicParsing="false"
                 onAction="#presionarBotonInventario"
                 text="Inventario"
-                prefWidth="120.0"/>
+                prefWidth="105.0"/>
 
         <Button fx:id="BotonVentas"
                 mnemonicParsing="false"
                 onAction="#presionarBotonVentas"
                 text="Vender"
-                prefWidth="120.0"/>
+                prefWidth="105.0"/>
+
+        <Button fx:id="botonClientes"
+                mnemonicParsing="false"
+                onAction="#presionarBotonClientes"
+                text="Clientes"
+                prefWidth="105.0"/>
 
         <Button fx:id="BotonEstadisticas"
                 mnemonicParsing="false"
                 onAction="#presionarBotonEstadisticas"
                 text="Estadísticas"
-                prefWidth="120.0"/>
+                prefWidth="105.0"/>
 
         <Button fx:id="BotonEditorFacturas"
                 mnemonicParsing="false"
                 onAction="#presionarBotonEditorFacturas"
                 text="Editor de Facturas"
-                prefWidth="150.0"/>
+                prefWidth="140.0"/>
     </ToolBar>
 </AnchorPane>
