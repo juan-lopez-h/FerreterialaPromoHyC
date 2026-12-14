@@ -1,7 +1,9 @@
 package org.tiendaGUI.Controllers;
 
 import LogicaTienda.Model.Factura;
+import LogicaTienda.Model.Cliente;
 import LogicaTienda.Model.Productos;
+import LogicaTienda.Services.ClienteService;
 import LogicaTienda.Services.FacturaService;
 import javafx.util.Pair;
 import javafx.scene.layout.GridPane;
@@ -36,6 +38,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.control.cell.PropertyValueFactory;
 import javafx.stage.Stage;
+import javafx.stage.Modality;
 import javafx.util.Duration;
 import org.tiendaGUI.utils.PDFGenerator;
 
@@ -60,6 +63,7 @@ public class PagoController implements Initializable {
     @FXML private TextField montoField;
     @FXML private ComboBox<String> metodoPagoCombo;
     @FXML private TextField referenciaField;
+    @FXML private ComboBox<Cliente> clienteRecurrenteCombo;
     @FXML private Button btnProcesar;
     @FXML private Button btnCancelar;
     @FXML private Button btnVolver;
@@ -106,6 +110,7 @@ public class PagoController implements Initializable {
                 "Efectivo", "Tarjeta", "Transferencia", "Otro"
         ));
         metodoPagoCombo.setValue("Transferencia");
+        cargarClientesRecurrentes();
 
         // Formato numérico para monto
         montoField.setTextFormatter(new TextFormatter<>(change ->
@@ -302,6 +307,15 @@ public class PagoController implements Initializable {
             TextField telefonoField = new TextField();
             telefonoField.setPromptText("Teléfono (opcional)");
 
+            Cliente clienteSeleccionado = clienteRecurrenteCombo.getValue();
+            if (clienteSeleccionado != null) {
+                nombreField.setText(clienteSeleccionado.getNombre());
+                tipoDocCombo.setValue(clienteSeleccionado.getTipoDocumento());
+                cedulaField.setText(clienteSeleccionado.getIdentificacion());
+                emailField.setText(clienteSeleccionado.getEmail());
+                telefonoField.setText(clienteSeleccionado.getTelefono());
+            }
+
             // Añadir campos al grid
             grid.add(new Label("Nombre completo:"), 0, 0);
             grid.add(nombreField, 1, 0);
@@ -356,8 +370,8 @@ public class PagoController implements Initializable {
                 String numeroDocumento = cedulaField.getText().trim();
 
                 // Validar formato del número de documento
-                if (!numeroDocumento.matches("^\\d+$")) {
-                    showError("El número de documento debe contener solo dígitos numéricos");
+                if (!numeroDocumento.matches("^[A-Za-z0-9.-]+$")) {
+                    showError("El número de documento solo puede contener letras, números, puntos o guiones");
                     return;
                 }
 
@@ -417,6 +431,7 @@ public class PagoController implements Initializable {
                             if (!downloads.exists() || !downloads.isDirectory()) {
                                 downloads = new File(userHome, "Descargas");
                             }
+
                             String fileName = esCotizacion ? "COTIZACION_" + facturaId + ".pdf" : "FACTURA_" + facturaId + ".pdf";
                             File pdfFile = new File(downloads, fileName);
 
@@ -459,6 +474,46 @@ public class PagoController implements Initializable {
         } catch (Exception e) {
             LOGGER.log(Level.SEVERE, "Error inesperado en crearFacturaConDialogo", e);
             showError("Error inesperado: " + e.getMessage());
+        }
+    }
+
+    @FXML
+    private void abrirGestionClientes() {
+        try {
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/org/tiendaGUI/clientes-view.fxml"));
+            Parent root = loader.load();
+            ClientesController controller = loader.getController();
+            controller.setModal(true);
+
+            Stage stage = new Stage();
+            stage.setTitle("Clientes Recurrentes");
+            stage.initOwner(clienteRecurrenteCombo.getScene().getWindow());
+            stage.initModality(Modality.WINDOW_MODAL);
+            stage.setScene(new Scene(root));
+            stage.showAndWait();
+            cargarClientesRecurrentes();
+        } catch (IOException e) {
+            LOGGER.log(Level.SEVERE, "No se pudo abrir la gestión de clientes", e);
+            showError("No se pudo abrir la gestión de clientes: " + e.getMessage());
+        }
+    }
+
+    private void cargarClientesRecurrentes() {
+        String identificacionSeleccionada = clienteRecurrenteCombo.getValue() == null
+                ? null
+                : clienteRecurrenteCombo.getValue().getIdentificacion();
+        try {
+            List<Cliente> clientes = ClienteService.buscarClientes("");
+            clienteRecurrenteCombo.setItems(FXCollections.observableArrayList(clientes));
+            if (identificacionSeleccionada != null) {
+                clienteRecurrenteCombo.getItems().stream()
+                        .filter(cliente -> identificacionSeleccionada.equals(cliente.getIdentificacion()))
+                        .findFirst()
+                        .ifPresent(clienteRecurrenteCombo::setValue);
+            }
+        } catch (IllegalStateException e) {
+            LOGGER.log(Level.SEVERE, "No se pudieron cargar los clientes recurrentes", e);
+            showError(e.getMessage());
         }
     }
 

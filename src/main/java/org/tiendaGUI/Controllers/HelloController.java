@@ -25,7 +25,7 @@ import java.util.logging.Logger;
 public class HelloController {
     private static final Logger LOGGER = Logger.getLogger(HelloController.class.getName());
     
-    @FXML private Button botonEstadisticas, botonInventario, botonVentas;
+    @FXML private Button botonEstadisticas, botonInventario, botonVentas, botonClientes;
     @FXML private Pane imagenDelMedio, panelPrincipal;
     @FXML private ToolBar panelAbajo;
     @FXML private Label panelArriba;
@@ -131,6 +131,11 @@ public class HelloController {
     @FXML
     private void presionarBotonVentas(ActionEvent event) {
         cambiarVentana(event, "ventas-view.fxml", "Ventas");
+    }
+
+    @FXML
+    private void presionarBotonClientes(ActionEvent event) {
+        cambiarVentana(event, "clientes-view.fxml", "Clientes Recurrentes");
     }
 
     @FXML

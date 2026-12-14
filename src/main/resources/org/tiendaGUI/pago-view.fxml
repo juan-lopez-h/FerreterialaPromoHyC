@@ -39,6 +39,10 @@
         <Label text="Número de Referencia:" GridPane.columnIndex="0" GridPane.rowIndex="2" />
         <TextField fx:id="referenciaField" GridPane.columnIndex="1" GridPane.rowIndex="2" />
 
+        <Label text="Cliente recurrente (opcional):" GridPane.columnIndex="0" GridPane.rowIndex="3" />
+        <ComboBox fx:id="clienteRecurrenteCombo" promptText="Venta ocasional" GridPane.columnIndex="1" GridPane.rowIndex="3" />
+        <Button onAction="#abrirGestionClientes" text="Gestionar clientes" GridPane.columnIndex="2" GridPane.rowIndex="3" />
+
         <columnConstraints>
             <ColumnConstraints />
             <ColumnConstraints />
@@ -46,6 +50,7 @@
         </columnConstraints>
 
         <rowConstraints>
+            <RowConstraints />
             <RowConstraints />
             <RowConstraints />
             <RowConstraints />
