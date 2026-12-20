@@ -113,7 +113,7 @@
          <columns>
             <TableColumn fx:id="colProductoId" prefWidth="75.0" text="ID"/>
             <TableColumn fx:id="colProductoNombre" prefWidth="200.0" text="Nombre"/>
-            <TableColumn fx:id="colProductoPrecio" prefWidth="100.0" text="Precio"/>
+            <TableColumn fx:id="colProductoPrecio" prefWidth="100.0" text="Precio de venta"/>
             <TableColumn fx:id="colProductoCantidad" prefWidth="100.0" text="Cantidad"/>
             <TableColumn fx:id="colProductoSubtotal" prefWidth="100.0" text="Subtotal"/>
          </columns>

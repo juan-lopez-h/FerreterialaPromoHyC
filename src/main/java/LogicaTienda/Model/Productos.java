@@ -49,6 +49,17 @@ public class Productos implements Serializable {
         calcularPrecioVenta();
     }
 
+    public Productos(String idProducto, String nombre, double precio, double precioParaVender,
+                     double porcentajeGanancia, int cantidad) {
+        this();
+        this.idProducto = idProducto;
+        this.nombre = nombre;
+        this.precio = precio;
+        this.precioParaVender = precioParaVender;
+        this.porcentajeGanancia = porcentajeGanancia;
+        this.cantidad = cantidad;
+    }
+
     public void calcularPrecioVenta() {
         double precioConGanancia = this.precio * (1 + (this.porcentajeGanancia / 100));
         this.precioParaVender = Math.round(precioConGanancia);

@@ -305,10 +305,10 @@ public class VentasController implements Initializable {
                     producto.getIdProducto(),
                     producto.getNombre(),
                     producto.getPrecio(),
+                    producto.getPrecioParaVender(),
                     producto.getPorcentajeGanancia(),
                     cantidadDeseada
                 );
-                productoCarrito.calcularPrecioVenta();
 
                 // Actualizar el carrito DTO
                 if (carritoDTO == null) {

@@ -15,7 +15,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 public class formularioProduct extends Stage {
-    private TextField idProductoField, nombreField, precioField, porcentajeGananciaField, cantidadField;
+    private TextField idProductoField, nombreField, precioField, precioVentaField, porcentajeGananciaField, cantidadField;
     private Button submitButton;
     private final ObservableList<Productos> productos;
     private static final Logger LOGGER = Logger.getLogger(formularioProduct.class.getName());
@@ -33,6 +33,7 @@ public class formularioProduct extends Stage {
         idProductoField = new TextField();
         nombreField = new TextField();
         precioField = new TextField();
+        precioVentaField = new TextField();
         porcentajeGananciaField = new TextField();
         cantidadField = new TextField();
 
@@ -51,9 +52,13 @@ public class formularioProduct extends Stage {
         grid.add(nombreField, 1, row++);
 
         if (!esEliminacion) {
-            grid.add(new Label("Precio:"), 0, row);
+            grid.add(new Label("Precio de ingreso (costo):"), 0, row);
             grid.add(precioField, 1, row++);
-            grid.add(new Label("% Ganancia:"), 0, row);
+            grid.add(new Label("Precio de venta:"), 0, row);
+            grid.add(precioVentaField, 1, row++);
+            Label porcentajeLabel = new Label("% Ganancia (opcional):");
+            porcentajeLabel.setTooltip(new Tooltip("Dato opcional; no modifica el precio de venta."));
+            grid.add(porcentajeLabel, 0, row);
             grid.add(porcentajeGananciaField, 1, row++);
             grid.add(new Label("Cantidad:"), 0, row);
             grid.add(cantidadField, 1, row++);
@@ -67,6 +72,7 @@ public class formularioProduct extends Stage {
             idProductoField.setText(producto.getIdProducto());
             nombreField.setText(producto.getNombre());
             precioField.setText(String.valueOf(producto.getPrecio()));
+            precioVentaField.setText(String.valueOf(producto.getPrecioParaVender()));
             porcentajeGananciaField.setText(String.valueOf(producto.getPorcentajeGanancia()));
             cantidadField.setText(String.valueOf(producto.getCantidad()));
             idProductoField.setEditable(false);
@@ -77,6 +83,7 @@ public class formularioProduct extends Stage {
         if (esEliminacion) {
             nombreField.setDisable(true);
             precioField.setDisable(true);
+            precioVentaField.setDisable(true);
             porcentajeGananciaField.setDisable(true);
             cantidadField.setDisable(true);
             if (idProductoField != null) {
@@ -113,12 +120,13 @@ public class formularioProduct extends Stage {
             return mostrarError("El nombre no puede estar vacío.");
         }
 
-        if (!validarCamposNumericos(precioField, cantidadField)) {
+        if (!validarCamposNumericos(precioField, precioVentaField, cantidadField)) {
             return false;
         }
 
         double precio = Double.parseDouble(precioField.getText().trim());
-        double porcentajeGanancia = 20.0;
+        double precioVenta = Double.parseDouble(precioVentaField.getText().trim());
+        double porcentajeGanancia = 0.0;
         String porcentajeText = porcentajeGananciaField.getText().trim();
         if (!porcentajeText.isEmpty()) {
             try {
@@ -137,9 +145,9 @@ public class formularioProduct extends Stage {
             if (productoExistente != null) {
                 productoExistente.setNombre(nombre);
                 productoExistente.setPrecio(precio);
+                productoExistente.setPrecioParaVender(precioVenta);
                 productoExistente.setPorcentajeGanancia(porcentajeGanancia);
                 productoExistente.setCantidad(cantidad);
-                productoExistente.calcularPrecioVenta();
 
                 try {
                     ProductoService.actualizarProducto(productoExistente);
@@ -148,8 +156,8 @@ public class formularioProduct extends Stage {
                     return mostrarError("No se pudo actualizar el producto en la base de datos: " + e.getMessage());
                 }
             } else {
-                Productos nuevoProducto = new Productos("", nombre, precio, porcentajeGanancia, cantidad);
-                nuevoProducto.calcularPrecioVenta();
+                Productos nuevoProducto = new Productos("", nombre, precio, precioVenta,
+                    porcentajeGanancia, cantidad);
 
                 try {
                     ProductoService.guardarProducto(nuevoProducto);
@@ -200,22 +208,27 @@ public class formularioProduct extends Stage {
         }
     }
 
-    private boolean validarCamposNumericos(TextField precioField, TextField cantidadField) {
+    private boolean validarCamposNumericos(TextField precioField, TextField precioVentaField,
+                                           TextField cantidadField) {
         try {
             if (precioField.getText().trim().isEmpty() ||
+                precioVentaField.getText().trim().isEmpty() ||
                 cantidadField.getText().trim().isEmpty()) {
-                return mostrarError("Todos los campos numéricos son obligatorios.");
+                return mostrarError("El precio de ingreso, el precio de venta y la cantidad son obligatorios.");
             }
 
             double precio = Double.parseDouble(precioField.getText().trim());
+            double precioVenta = Double.parseDouble(precioVentaField.getText().trim());
             double porcentajeGanancia = 0;
             if (!porcentajeGananciaField.getText().trim().isEmpty()) {
                 porcentajeGanancia = Double.parseDouble(porcentajeGananciaField.getText().trim());
             }
             int cantidad = Integer.parseInt(cantidadField.getText().trim());
 
-            if (precio < 0 || porcentajeGanancia < 0 || cantidad < 0) {
-                return mostrarError("Los valores numéricos deben ser positivos.");
+            if (!Double.isFinite(precio) || !Double.isFinite(precioVenta) ||
+                !Double.isFinite(porcentajeGanancia) || precio < 0 || precioVenta <= 0 ||
+                porcentajeGanancia < 0 || cantidad < 0) {
+                return mostrarError("Los precios deben ser válidos (el precio de venta debe ser mayor que cero) y la cantidad y el porcentaje no pueden ser negativos.");
             }
             return true;
         } catch (NumberFormatException e) {

@@ -36,7 +36,7 @@
                 </columnResizePolicy>
               <columns>
                 <TableColumn fx:id="columnaNombre" text="Nombre" />
-                <TableColumn fx:id="columnaPrecio" text="Precio" />
+                <TableColumn fx:id="columnaPrecio" text="Precio de venta" />
                 <TableColumn fx:id="columnaCantidad" text="Cantidad" />
                 <TableColumn fx:id="columnaId" text="ProductoID" />
               </columns>

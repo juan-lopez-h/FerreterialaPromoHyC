@@ -70,10 +70,6 @@ public class ProductoService {
             return;
         }
 
-        if (producto.getPrecioParaVender() <= 0 && producto.getPorcentajeGanancia() > 0) {
-            producto.calcularPrecioVenta();
-        }
-
         String sql = "INSERT INTO productos (id_producto, nombre, precio, precio_para_vender, porcentaje_ganancia, cantidad) VALUES (?, ?, ?, ?, ?, ?)";
 
         try (Connection conn = H2Database.getConnection();
@@ -93,10 +89,6 @@ public class ProductoService {
     public static void actualizarProducto(Productos producto) {
         if (producto == null || producto.getIdProducto() == null || producto.getIdProducto().isBlank()) {
             return;
-        }
-
-        if (producto.getPrecioParaVender() <= 0 && producto.getPorcentajeGanancia() > 0) {
-            producto.calcularPrecioVenta();
         }
 
         String sql = "UPDATE productos SET nombre = ?, precio = ?, precio_para_vender = ?, porcentaje_ganancia = ?, cantidad = ? WHERE id_producto = ?";

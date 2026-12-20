@@ -106,10 +106,10 @@ public class LogicaEstadistica {
         }
     }
 
-    // Calcular el valor total del inventario usando la cantidad real de cada producto
+    // Valorizar el inventario al costo de ingreso, no al precio de venta.
     public double calcularValorTotalInventario() {
         return listaProductos.stream()
-                .mapToDouble(producto -> producto.getPrecioParaVender() * producto.getCantidad())
+                .mapToDouble(producto -> producto.getPrecio() * producto.getCantidad())
                 .sum();
     }
 }
