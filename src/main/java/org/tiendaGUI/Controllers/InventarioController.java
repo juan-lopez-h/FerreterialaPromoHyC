@@ -9,6 +9,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
+import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
@@ -29,9 +30,9 @@ public class InventarioController implements Initializable {
     @FXML private TextField txtBusqueda;
     @FXML private TableView<Productos> tablaNumero1;
     @FXML private TableColumn<Productos, String> columnaNombre;
-    @FXML private TableColumn<Productos, Double> columnaPrecio;
-    @FXML private TableColumn<Productos, Double> columnaPrecioVenta;
-    @FXML private TableColumn<Productos, Integer> columnaCantidad;
+    @FXML private TableColumn<Productos, String> columnaPrecio;
+    @FXML private TableColumn<Productos, String> columnaPrecioVenta;
+    @FXML private TableColumn<Productos, String> columnaCantidad;
     @FXML private TableColumn<Productos, String> columnaId;
 
     @FXML
@@ -109,9 +110,12 @@ public class InventarioController implements Initializable {
     @Override
     public void initialize(URL url, ResourceBundle resourceBundle) {
         columnaNombre.setCellValueFactory(new PropertyValueFactory<>("nombre"));
-        columnaPrecio.setCellValueFactory(new PropertyValueFactory<>("precio"));
-        columnaPrecioVenta.setCellValueFactory(new PropertyValueFactory<>("precioParaVender"));
-        columnaCantidad.setCellValueFactory(new PropertyValueFactory<>("cantidad"));
+        columnaPrecio.setCellValueFactory(cell -> new ReadOnlyStringWrapper(String.format("$%,.2f / %s",
+            cell.getValue().getPrecio(), cell.getValue().getUnidadBase())));
+        columnaPrecioVenta.setCellValueFactory(cell -> new ReadOnlyStringWrapper(String.format("$%,.2f / %s",
+            cell.getValue().getPrecioParaVender(), cell.getValue().getUnidadBase())));
+        columnaCantidad.setCellValueFactory(cell -> new ReadOnlyStringWrapper(
+                cell.getValue().getResumenExistencia()));
         columnaId.setCellValueFactory(new PropertyValueFactory<>("idProducto"));
 
         // Cargar productos iniciales

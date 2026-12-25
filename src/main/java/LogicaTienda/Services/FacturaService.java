@@ -87,8 +87,10 @@ public class FacturaService {
             try {
                 insertarFactura(conn, factura);
                 guardarDetalleFactura(conn, factura.getId(), items);
-                for (Productos producto : items) {
-                    ProductoService.ajustarStock(conn, producto.getIdProducto(), producto.getCantidad(), true);
+                if (afectaInventario(factura)) {
+                    for (Productos producto : items) {
+                        ProductoService.ajustarStock(conn, producto.getIdProducto(), producto.getCantidadEnUnidadBase(), true);
+                    }
                 }
                 conn.commit();
                 return facturaId;
@@ -123,8 +125,10 @@ public class FacturaService {
                 }
 
                 actualizarEstadoFactura(conn, idFactura, true, "Anulada");
-                for (Productos producto : factura.getProductos()) {
-                    ProductoService.ajustarStock(conn, producto.getIdProducto(), producto.getCantidad(), false);
+                if (afectaInventario(factura)) {
+                    for (Productos producto : factura.getProductos()) {
+                        ProductoService.ajustarStock(conn, producto.getIdProducto(), producto.getCantidadEnUnidadBase(), false);
+                    }
                 }
 
                 conn.commit();
@@ -158,8 +162,10 @@ public class FacturaService {
                 }
 
                 actualizarEstadoFactura(conn, idFactura, false, "Activa");
-                for (Productos producto : factura.getProductos()) {
-                    ProductoService.ajustarStock(conn, producto.getIdProducto(), producto.getCantidad(), true);
+                if (afectaInventario(factura)) {
+                    for (Productos producto : factura.getProductos()) {
+                        ProductoService.ajustarStock(conn, producto.getIdProducto(), producto.getCantidadEnUnidadBase(), true);
+                    }
                 }
 
                 conn.commit();
@@ -199,7 +205,9 @@ public class FacturaService {
 
                 actualizarFacturaCabecera(conn, factura);
                 reemplazarDetalleFactura(conn, factura.getId(), productosNuevos);
-                ajustarStockPorDiferencia(conn, productosAnteriores, productosNuevos);
+                List<Productos> anterioresEfectivos = afectaInventario(facturaAnterior) ? productosAnteriores : List.of();
+                List<Productos> nuevosEfectivos = afectaInventario(factura) ? productosNuevos : List.of();
+                ajustarStockPorDiferencia(conn, anterioresEfectivos, nuevosEfectivos);
 
                 conn.commit();
                 System.out.println("✅ Factura actualizada en base local - ID: " + factura.getId() + ", Fecha: " + factura.getFecha());
@@ -311,7 +319,7 @@ public class FacturaService {
 
     private static List<Productos> cargarProductosFactura(Connection conn, String facturaId) throws SQLException {
         List<Productos> productos = new ArrayList<>();
-        String sql = "SELECT producto_id, nombre_producto, cantidad, precio_unitario FROM factura_detalle WHERE factura_id = ? ORDER BY id";
+        String sql = "SELECT producto_id, nombre_producto, cantidad, unidad_venta, factor_conversion, precio_unitario FROM factura_detalle WHERE factura_id = ? ORDER BY id";
 
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, facturaId);
@@ -321,6 +329,8 @@ public class FacturaService {
                     producto.setIdProducto(rs.getString("producto_id"));
                     producto.setNombre(rs.getString("nombre_producto"));
                     producto.setCantidad(rs.getInt("cantidad"));
+                    producto.setUnidadVenta(rs.getString("unidad_venta"));
+                    producto.setFactorConversion(rs.getInt("factor_conversion"));
                     producto.setPrecio(rs.getDouble("precio_unitario"));
                     producto.setPrecioParaVender(rs.getDouble("precio_unitario"));
                     productos.add(producto);
@@ -386,7 +396,7 @@ public class FacturaService {
     }
 
     private static void guardarDetalleFactura(Connection conn, String facturaId, List<Productos> productos) throws SQLException {
-        String sql = "INSERT INTO factura_detalle (factura_id, producto_id, nombre_producto, cantidad, precio_unitario, subtotal) VALUES (?, ?, ?, ?, ?, ?)";
+        String sql = "INSERT INTO factura_detalle (factura_id, producto_id, nombre_producto, cantidad, unidad_venta, factor_conversion, precio_unitario, subtotal) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             for (Productos producto : productos) {
                 if (producto == null) {
@@ -394,12 +404,16 @@ public class FacturaService {
                 }
                 double precioUnitario = producto.getPrecioParaVender();
                 double subtotal = precioUnitario * producto.getCantidad();
+                int factorConversion = Math.max(1, producto.getFactorConversion());
                 ps.setString(1, facturaId);
                 ps.setString(2, producto.getIdProducto());
                 ps.setString(3, producto.getNombre());
                 ps.setInt(4, producto.getCantidad());
-                ps.setDouble(5, precioUnitario);
-                ps.setDouble(6, subtotal);
+                ps.setString(5, producto.getUnidadVenta() == null || producto.getUnidadVenta().isBlank()
+                    ? "unidad" : producto.getUnidadVenta());
+                ps.setInt(6, factorConversion);
+                ps.setDouble(7, precioUnitario);
+                ps.setDouble(8, subtotal);
                 ps.addBatch();
             }
             ps.executeBatch();
@@ -420,35 +434,15 @@ public class FacturaService {
     private static void ajustarStockPorDiferencia(Connection conn, List<Productos> anteriores, List<Productos> nuevos) throws SQLException {
         Map<String, Integer> cantidadesAnteriores = consolidarCantidades(anteriores);
         Map<String, Integer> cantidadesNuevas = consolidarCantidades(nuevos);
-        Map<String, Productos> productosPorId = consolidarProductos(nuevos);
 
-        for (String idProducto : cantidadesAnteriores.keySet()) {
-            int anterior = cantidadesAnteriores.getOrDefault(idProducto, 0);
-            int nuevo = cantidadesNuevas.getOrDefault(idProducto, 0);
-            int diferencia = nuevo - anterior;
-
+        java.util.Set<String> idsProductos = new java.util.HashSet<>(cantidadesAnteriores.keySet());
+        idsProductos.addAll(cantidadesNuevas.keySet());
+        for (String idProducto : idsProductos) {
+            int diferencia = cantidadesNuevas.getOrDefault(idProducto, 0) - cantidadesAnteriores.getOrDefault(idProducto, 0);
             if (diferencia > 0) {
                 ProductoService.ajustarStock(conn, idProducto, diferencia, true);
             } else if (diferencia < 0) {
                 ProductoService.ajustarStock(conn, idProducto, -diferencia, false);
-            }
-        }
-
-        for (String idProducto : cantidadesNuevas.keySet()) {
-            if (!cantidadesAnteriores.containsKey(idProducto)) {
-                int cantidadNueva = cantidadesNuevas.getOrDefault(idProducto, 0);
-                if (cantidadNueva > 0) {
-                    ProductoService.ajustarStock(conn, idProducto, cantidadNueva, true);
-                }
-            }
-        }
-
-        for (String idProducto : productosPorId.keySet()) {
-            if (!cantidadesAnteriores.containsKey(idProducto)) {
-                Productos producto = productosPorId.get(idProducto);
-                if (producto != null && producto.getCantidad() > 0) {
-                    ProductoService.ajustarStock(conn, producto.getIdProducto(), producto.getCantidad(), true);
-                }
             }
         }
     }
@@ -463,24 +457,13 @@ public class FacturaService {
             if (producto == null || producto.getIdProducto() == null || producto.getIdProducto().isBlank()) {
                 continue;
             }
-            cantidades.merge(producto.getIdProducto(), Math.max(0, producto.getCantidad()), Integer::sum);
+            cantidades.merge(producto.getIdProducto(), producto.getCantidadEnUnidadBase(), Math::addExact);
         }
         return cantidades;
     }
 
-    private static Map<String, Productos> consolidarProductos(List<Productos> productos) {
-        Map<String, Productos> map = new HashMap<>();
-        if (productos == null) {
-            return map;
-        }
-
-        for (Productos producto : productos) {
-            if (producto == null || producto.getIdProducto() == null || producto.getIdProducto().isBlank()) {
-                continue;
-            }
-            map.putIfAbsent(producto.getIdProducto(), producto);
-        }
-        return map;
+    private static boolean afectaInventario(Factura factura) {
+        return factura != null && !"Cotizacion".equalsIgnoreCase(factura.getTipoFactura());
     }
 
     private static double calcularTotalProductos(List<Productos> productos) {

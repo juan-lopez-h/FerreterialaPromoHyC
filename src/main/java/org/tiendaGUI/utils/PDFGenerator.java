@@ -231,7 +231,9 @@ public class PDFGenerator {
                     double total = valorUnitario * cantidad;
                     subtotal += total;
 
-                    productsTable.addCell(createCell(nombre, fontNormal, 9, null, TextAlignment.LEFT));
+                        String unidadVenta = p.getUnidadVenta() == null || p.getUnidadVenta().isBlank()
+                            ? "unidad" : p.getUnidadVenta();
+                        productsTable.addCell(createCell(nombre + " (" + unidadVenta + ")", fontNormal, 9, null, TextAlignment.LEFT));
                     productsTable.addCell(createCell(String.valueOf(cantidad), fontNormal, 9, null, TextAlignment.CENTER));
                     productsTable.addCell(createCell(formatMoney(valorUnitario), fontNormal, 9, null, TextAlignment.RIGHT));
                     productsTable.addCell(createCell(formatMoney(total), fontNormal, 9, null, TextAlignment.RIGHT));

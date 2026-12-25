@@ -1,6 +1,7 @@
 package org.tiendaGUI.Controllers;
 
 import LogicaTienda.Model.Productos;
+import LogicaTienda.Model.PresentacionVenta;
 import LogicaTienda.Services.ProductoService;
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
@@ -39,8 +40,8 @@ public class VentasController implements Initializable {
 
     @FXML private TableView<ProductoSimpleDTO> tablaProductos;
     @FXML private TableColumn<ProductoSimpleDTO, String> columnaNombre;
-    @FXML private TableColumn<ProductoSimpleDTO, Double> columnaPrecio;
-    @FXML private TableColumn<ProductoSimpleDTO, Integer> columnaCantidad;
+    @FXML private TableColumn<ProductoSimpleDTO, String> columnaPrecio;
+    @FXML private TableColumn<ProductoSimpleDTO, String> columnaCantidad;
     @FXML private TableColumn<ProductoSimpleDTO, String> columnaId;
     @FXML private TextField txtBusqueda;
 
@@ -60,18 +61,18 @@ public class VentasController implements Initializable {
 
     @Override
     public void initialize(URL location, ResourceBundle resources) {
-        System.out.println(" Inicializando controlador de ventas con MongoDB");
+        System.out.println("Inicializando controlador de ventas con H2");
 
         // Configurar columnas de la tabla
         columnaId.setCellValueFactory(new PropertyValueFactory<>("idProducto"));
         columnaNombre.setCellValueFactory(new PropertyValueFactory<>("nombre"));
-        columnaPrecio.setCellValueFactory(new PropertyValueFactory<>("precio"));
-        columnaCantidad.setCellValueFactory(new PropertyValueFactory<>("cantidad"));
+        columnaPrecio.setCellValueFactory(new PropertyValueFactory<>("precioTexto"));
+        columnaCantidad.setCellValueFactory(new PropertyValueFactory<>("cantidadTexto"));
 
         // Inicializar lista observable
         productosDTO = FXCollections.observableArrayList();
         tablaProductos.setItems(productosDTO);
-        tablaProductos.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        tablaProductos.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
 
         // Cargar productos desde MongoDB
         cargarProductosDesdeMongoDB();
@@ -93,7 +94,8 @@ public class VentasController implements Initializable {
                                     p.getIdProducto(),
                                     p.getNombre(),
                                     p.getPrecioParaVender(),
-                                    p.getCantidad()
+                                    p.getCantidad(),
+                                    p.getUnidadBase()
                                 );
                                 listaProductos.add(dto);
                             }
@@ -145,26 +147,9 @@ public class VentasController implements Initializable {
 
         System.out.println(" Volviendo al men principal...");
 
-        // Devolver productos al inventario si hay productos en el carrito
         if (carritoDTO != null && carritoDTO.getProductos() != null && !carritoDTO.getProductos().isEmpty()) {
-            // Devolver productos al inventario automáticamente
-            for (Productos producto : carritoDTO.getProductos()) {
-                try {
-                    ProductoService.actualizarStock(
-                        producto.getIdProducto(),
-                        producto.getCantidad(),
-                        false // false para devolver al stock (añadir)
-                    );
-                    LOGGER.log(Level.INFO, "Producto devuelto al inventario: " + producto.getIdProducto() + ", Cantidad: " + producto.getCantidad());
-                } catch (Exception e) {
-                    LOGGER.log(Level.SEVERE, "Error al devolver producto al inventario: " + producto.getIdProducto(), e);
-                }
-            }
-            // Limpiar carrito
             carritoDTO.getProductos().clear();
             carritoDTO.actualizarTotal();
-
-            mostrarAlerta("Operación completada", "Los productos han sido devueltos al inventario.", Alert.AlertType.INFORMATION);
         }
 
         cambiarVentana(event, "hello-view.fxml", "Men Principal");
@@ -226,7 +211,8 @@ public class VentasController implements Initializable {
                             producto.getIdProducto(),
                             producto.getNombre(),
                             producto.getPrecioParaVender(),
-                            producto.getCantidad()
+                            producto.getCantidad(),
+                            producto.getUnidadBase()
                         );
                         productosFiltrados.add(dto);
                     }
@@ -269,13 +255,26 @@ public class VentasController implements Initializable {
             return;
         }
         int cantidadDisponible = producto.getCantidad();
+        List<PresentacionVenta> opciones = new ArrayList<>();
+        opciones.add(new PresentacionVenta(producto.getUnidadBase(), 1, producto.getPrecioParaVender(), producto.getUnidadBase()));
+        if (producto.getPresentaciones() != null) {
+            opciones.addAll(producto.getPresentaciones());
+        }
+        ChoiceDialog<PresentacionVenta> dialogoPresentacion = new ChoiceDialog<>(opciones.get(0), opciones);
+        dialogoPresentacion.setTitle("Presentación de venta");
+        dialogoPresentacion.setHeaderText("Stock disponible: " + producto.getResumenExistencia());
+        dialogoPresentacion.setContentText("Elige cómo vender " + producto.getNombre() + ":");
+        Optional<PresentacionVenta> presentacionElegida = dialogoPresentacion.showAndWait();
+        if (presentacionElegida.isEmpty()) {
+            return;
+        }
+        PresentacionVenta presentacion = presentacionElegida.get();
 
-        // Diálogo para ingresar la cantidad
         TextInputDialog dialogoCantidad = new TextInputDialog("1");
         dialogoCantidad.setTitle("Cantidad a Vender");
-        dialogoCantidad.setHeaderText(String.format("Venta de producto: %s\nCantidad disponible: %d", 
-            producto.getNombre(), cantidadDisponible));
-        dialogoCantidad.setContentText("Ingrese la cantidad a vender:");
+        dialogoCantidad.setHeaderText(String.format("Venta de producto: %s\nPresentación elegida: %s\nStock: %s",
+                producto.getNombre(), presentacion.getNombre(), producto.getResumenExistencia()));
+        dialogoCantidad.setContentText("Ingrese la cantidad de " + presentacion.getNombre() + " (entero):");
 
         dialogoCantidad.showAndWait().ifPresent(input -> {
             try {
@@ -284,20 +283,24 @@ public class VentasController implements Initializable {
                     throw new NumberFormatException("La cantidad debe ser mayor a cero");
                 }
 
-                if (cantidadDeseada > cantidadDisponible) {
-                    mostrarAlerta("Error", "No hay suficiente cantidad disponible.", Alert.AlertType.ERROR);
+                int reservadoEnCarrito = carritoDTO == null || carritoDTO.getProductos() == null ? 0 :
+                        carritoDTO.getProductos().stream()
+                                .filter(p -> seleccionado.getIdProducto().equals(p.getIdProducto()))
+                                .mapToInt(Productos::getCantidadEnUnidadBase)
+                                .sum();
+                int cantidadBaseDeseada = Math.multiplyExact(cantidadDeseada, presentacion.getUnidadesBase());
+                int disponibleParaAgregar = cantidadDisponible - reservadoEnCarrito;
+                if (cantidadBaseDeseada > disponibleParaAgregar) {
+                    String unidadBase = producto.getUnidadBase();
+                    String detalle = String.format(
+                        "Stock total: %d %s. Ya agregado al carrito: %d %s. Disponible: %d %s. " +
+                            "Solicitas: %d %s (%d %s).",
+                        cantidadDisponible, unidadBase, reservadoEnCarrito, unidadBase,
+                        Math.max(0, disponibleParaAgregar), unidadBase,
+                        cantidadDeseada, presentacion.getNombre(), cantidadBaseDeseada, unidadBase);
+                    LOGGER.warning("Stock insuficiente para " + producto.getIdProducto() + ": " + detalle);
+                    mostrarAlerta("Stock insuficiente", detalle, Alert.AlertType.ERROR);
                     return;
-                }
-
-                producto.setCantidad(producto.getCantidad() - cantidadDeseada);
-
-                // Actualizar el producto en MongoDB
-                try {
-                    ProductoService.actualizarProducto(producto);
-                    // Si llegamos aquí, la actualización fue exitosa
-                } catch (Exception e) {
-                    LOGGER.log(Level.SEVERE, "Error al actualizar el producto en MongoDB", e);
-                    throw new Exception("No se pudo actualizar el inventario: " + e.getMessage());
                 }
 
                 // Crear una copia del producto para el carrito
@@ -309,6 +312,10 @@ public class VentasController implements Initializable {
                     producto.getPorcentajeGanancia(),
                     cantidadDeseada
                 );
+                productoCarrito.setPrecioParaVender(presentacion.getPrecioVenta());
+                productoCarrito.setUnidadBase(producto.getUnidadBase());
+                productoCarrito.setUnidadVenta(presentacion.getNombre());
+                productoCarrito.setFactorConversion(presentacion.getUnidadesBase());
 
                 // Actualizar el carrito DTO
                 if (carritoDTO == null) {
@@ -317,10 +324,7 @@ public class VentasController implements Initializable {
                 carritoDTO.getProductos().add(productoCarrito);
                 carritoDTO.actualizarTotal();
 
-                Platform.runLater(() -> {
-                    cargarProductos();
-                    mostrarAlerta("Éxito", "Producto agregado al carrito.", Alert.AlertType.INFORMATION);
-                });
+                mostrarAlerta("Éxito", "Producto agregado al carrito.", Alert.AlertType.INFORMATION);
 
             } catch (NumberFormatException e) {
                 String mensaje = e.getMessage() != null && e.getMessage().contains("mayor a cero") 
@@ -352,8 +356,8 @@ public class VentasController implements Initializable {
 
         for (Productos p : carritoDTO.getProductos()) {
             double subtotal = p.getPrecioParaVender() * p.getCantidad();
-            contenido.append(String.format("%s x%d - $%,.2f\n", 
-                p.getNombre(), p.getCantidad(), subtotal));
+            contenido.append(String.format("%s x%d %s - $%,.2f\n",
+                p.getNombre(), p.getCantidad(), p.getUnidadVenta(), subtotal));
             total += subtotal;
         }
 
@@ -383,25 +387,10 @@ public class VentasController implements Initializable {
                                  Alert.AlertType.ERROR);
                 }
             } else if (resultado.get() == ButtonType.NO || resultado.get() == ButtonType.CANCEL) {
-                // Devolver productos al inventario
-                for (Productos producto : carritoDTO.getProductos()) {
-                    try {
-                        ProductoService.actualizarStock(
-                            producto.getIdProducto(),
-                            producto.getCantidad(),
-                            false // false para devolver al stock (añadir)
-                        );
-                        LOGGER.log(Level.INFO, "Producto devuelto al inventario: " + producto.getIdProducto() + ", Cantidad: " + producto.getCantidad());
-                    } catch (Exception e) {
-                        LOGGER.log(Level.SEVERE, "Error al devolver producto al inventario: " + producto.getIdProducto(), e);
-                    }
-                }
-                // Limpiar carrito
                 carritoDTO.getProductos().clear();
                 carritoDTO.actualizarTotal();
-                // Actualizar la vista
                 cargarProductos();
-                mostrarAlerta("Operación cancelada", "Los productos han sido devueltos al inventario.", Alert.AlertType.INFORMATION);
+                mostrarAlerta("Operación cancelada", "Se vació el carrito; el inventario no se había descontado.", Alert.AlertType.INFORMATION);
             }
             // Si es CANCEL, no hacer nada
         }

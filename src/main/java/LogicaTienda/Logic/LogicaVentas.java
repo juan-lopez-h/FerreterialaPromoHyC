@@ -15,13 +15,21 @@ public class LogicaVentas {
     }
 
     public boolean vender(Productos productoVenta, int cantidad) {
+        if (productoVenta == null || cantidad <= 0 || productoVenta.getFactorConversion() < 1) {
+            return false;
+        }
+
         int ubicacion = listaProductos.indexOf(productoVenta);
-        if (ubicacion >= 0) {
-            Productos producto = listaProductos.get(ubicacion);
-            if (producto.getCantidad() >= cantidad) {
-                producto.setCantidad(producto.getCantidad() - cantidad);
-                return true;
-            }
+        Productos producto = ubicacion >= 0 ? listaProductos.get(ubicacion) : productoVenta;
+        int cantidadEnUnidadBase;
+        try {
+            cantidadEnUnidadBase = Math.multiplyExact(cantidad, productoVenta.getFactorConversion());
+        } catch (ArithmeticException e) {
+            return false;
+        }
+        if (producto.getCantidad() >= cantidadEnUnidadBase) {
+            producto.setCantidad(producto.getCantidad() - cantidadEnUnidadBase);
+            return true;
         }
         return false;
     }

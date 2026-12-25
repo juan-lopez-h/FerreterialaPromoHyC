@@ -17,7 +17,6 @@ import javafx.geometry.Insets;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonType;
 import java.awt.Desktop;
-import LogicaTienda.Services.ProductoService;
 
 import javafx.scene.control.Button;
 import javafx.scene.control.cell.TextFieldTableCell;
@@ -170,7 +169,7 @@ public class PagoController implements Initializable {
 
             boolean esCotizacion = (opcion == 0); // 0 = Cotización, 1 = Pago
 
-            // Registrar el pago y actualizar el inventario (solo si no es cotización)
+            // Registrar el pago; la factura aplica la venta al inventario.
             Pago pago = registrarPago(ingresado, cambio, esCotizacion);
 
             // Crear factura con diálogo
@@ -200,24 +199,7 @@ public class PagoController implements Initializable {
 
     @FXML
     private void btnVolverAction(ActionEvent event) {
-        // Al volver, devolver los productos al inventario y pasar el mismo DTO de carrito
         try {
-            // Devolver los productos al inventario
-            if (carritoDTO != null && carritoDTO.getProductos() != null) {
-                for (Productos producto : carritoDTO.getProductos()) {
-                    try {
-                        ProductoService.actualizarStock(
-                            producto.getIdProducto(),
-                            producto.getCantidad(),
-                            false // false para devolver al stock (añadir)
-                        );
-                        LOGGER.log(Level.INFO, "Producto devuelto al inventario: " + producto.getIdProducto() + ", Cantidad: " + producto.getCantidad());
-                    } catch (Exception e) {
-                        LOGGER.log(Level.SEVERE, "Error al devolver producto al inventario: " + producto.getIdProducto(), e);
-                    }
-                }
-            }
-
             // Cargar la vista del carrito
             FXMLLoader loader = new FXMLLoader(getClass().getResource("/org/tiendaGUI/pedido-view.fxml"));
             Parent root = loader.load();
@@ -245,22 +227,6 @@ public class PagoController implements Initializable {
 
             // Crear el pago
             Pago pago = new Pago(idPago, montoTotalCarrito, metodo, fecha, "Completado", ref);
-
-            // Actualizar el inventario para cada producto en el carrito (solo si no es cotización)
-            if (!esCotizacion) {
-                for (Productos producto : carritoDTO.getProductos()) {
-                    try {
-                        ProductoService.actualizarStock(
-                            producto.getIdProducto(),
-                            producto.getCantidad(),
-                            true // true para restar del stock (venta)
-                        );
-                    } catch (Exception e) {
-                        LOGGER.log(Level.SEVERE, "Error al actualizar el stock del producto: " + producto.getIdProducto(), e);
-                        throw new RuntimeException("Error al actualizar el inventario: " + e.getMessage(), e);
-                    }
-                }
-            }
 
             // Actualizar la tabla de pagos
             if (tablaPagos.getItems() != null) {
@@ -449,13 +415,6 @@ public class PagoController implements Initializable {
                         if (!esCotizacion) {
                             carritoDTO.getProductos().clear();
                             carritoDTO.actualizarTotal();
-                        } else {
-                            // Si es una cotización, devolver los productos al inventario
-                            // ya que no es una venta efectiva
-                            for (Productos producto : productosFactura) {
-                                ProductoService.actualizarStock(producto.getIdProducto(), producto.getCantidad(), false);
-                            }
-                            LOGGER.info("Productos de cotización devueltos al inventario");
                         }
 
                     } catch (IOException ioEx) {

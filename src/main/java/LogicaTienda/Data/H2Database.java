@@ -39,8 +39,62 @@ public final class H2Database {
                     "precio DOUBLE PRECISION NOT NULL, " +
                     "precio_para_vender DOUBLE PRECISION NOT NULL, " +
                     "porcentaje_ganancia DOUBLE PRECISION NOT NULL, " +
-                    "cantidad INT NOT NULL"
+                    "cantidad INT NOT NULL, " +
+                    "unidad_base VARCHAR(30) NOT NULL DEFAULT 'unidad'"
                     + ")");
+
+                statement.execute("ALTER TABLE productos ADD COLUMN IF NOT EXISTS unidad_base VARCHAR(30) NOT NULL DEFAULT 'unidad'");
+
+                statement.execute("CREATE TABLE IF NOT EXISTS producto_presentaciones (" +
+                        "id BIGINT AUTO_INCREMENT PRIMARY KEY, " +
+                        "producto_id VARCHAR(64) NOT NULL, " +
+                        "nombre VARCHAR(60) NOT NULL, " +
+                        "unidades_base INT NOT NULL, " +
+                        "precio_venta DOUBLE PRECISION NOT NULL, " +
+                        "CONSTRAINT fk_presentacion_producto FOREIGN KEY (producto_id) REFERENCES productos(id_producto) ON DELETE CASCADE, " +
+                        "CONSTRAINT ck_presentacion_unidades CHECK (unidades_base > 0)"
+                        + ")");
+
+                // Migración de datos: corrige registros antiguos de cemento creados con
+                // la unidad base por defecto, aunque el stock se haya ingresado por bultos.
+                statement.execute("UPDATE productos SET " +
+                        "cantidad = cantidad * 50, unidad_base = 'kilo' " +
+                        "WHERE unidad_base = 'unidad' " +
+                        "AND LOWER(nombre) LIKE '%bulto%cement%' " +
+                        "AND EXISTS (" +
+                        "SELECT 1 FROM producto_presentaciones pp " +
+                        "WHERE pp.producto_id = productos.id_producto " +
+                        "AND pp.unidades_base = 50 " +
+                        "AND LOWER(pp.nombre) IN ('kilo', 'kilos', 'kg')"
+                        + ")");
+
+                statement.execute("UPDATE producto_presentaciones pp SET nombre = 'bulto' " +
+                        "WHERE pp.unidades_base = 50 " +
+                        "AND LOWER(pp.nombre) IN ('kilo', 'kilos', 'kg') " +
+                        "AND EXISTS (" +
+                        "SELECT 1 FROM productos p " +
+                        "WHERE p.id_producto = pp.producto_id " +
+                        "AND LOWER(p.nombre) LIKE '%bulto%cement%' " +
+                        "AND p.unidad_base = 'kilo'"
+                        + ")");
+
+                statement.execute("UPDATE productos SET precio_para_vender = 1500 " +
+                        "WHERE unidad_base = 'kilo' " +
+                        "AND LOWER(nombre) LIKE '%bulto%cement%' " +
+                        "AND EXISTS (" +
+                        "SELECT 1 FROM producto_presentaciones pp " +
+                        "WHERE pp.producto_id = productos.id_producto " +
+                        "AND pp.unidades_base = 50"
+                        + ")");
+
+                statement.execute("UPDATE producto_presentaciones pp SET nombre = 'bulto', precio_venta = 36000 " +
+                        "WHERE pp.unidades_base = 50 " +
+                        "AND EXISTS (" +
+                        "SELECT 1 FROM productos p " +
+                        "WHERE p.id_producto = pp.producto_id " +
+                        "AND LOWER(p.nombre) LIKE '%bulto%cement%' " +
+                        "AND p.unidad_base = 'kilo'"
+                        + ")");
 
                 statement.execute("CREATE TABLE IF NOT EXISTS facturas (" +
                         "id VARCHAR(64) PRIMARY KEY, " +
@@ -65,10 +119,15 @@ public final class H2Database {
                         "producto_id VARCHAR(64) NOT NULL, " +
                         "nombre_producto VARCHAR(255), " +
                         "cantidad INT NOT NULL, " +
+                        "unidad_venta VARCHAR(60) NOT NULL DEFAULT 'unidad', " +
+                        "factor_conversion INT NOT NULL DEFAULT 1, " +
                         "precio_unitario DOUBLE PRECISION NOT NULL, " +
                         "subtotal DOUBLE PRECISION NOT NULL, " +
                         "CONSTRAINT fk_factura_detalle_factura FOREIGN KEY (factura_id) REFERENCES facturas(id) ON DELETE CASCADE"
                         + ")");
+
+                    statement.execute("ALTER TABLE factura_detalle ADD COLUMN IF NOT EXISTS unidad_venta VARCHAR(60) NOT NULL DEFAULT 'unidad'");
+                    statement.execute("ALTER TABLE factura_detalle ADD COLUMN IF NOT EXISTS factor_conversion INT NOT NULL DEFAULT 1");
 
                 statement.execute("CREATE TABLE IF NOT EXISTS domicilios (" +
                         "id VARCHAR(64) PRIMARY KEY, " +

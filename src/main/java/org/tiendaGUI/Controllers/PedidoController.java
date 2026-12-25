@@ -2,9 +2,9 @@ package org.tiendaGUI.Controllers;
 
 import LogicaTienda.Forms.SearchForm;
 import LogicaTienda.Model.Productos;
-import LogicaTienda.Services.ProductoService;
 import org.tiendaGUI.DTO.CarritoDTO;
 import javafx.application.Platform;
+import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.event.ActionEvent;
@@ -69,7 +69,8 @@ public class PedidoController implements Initializable {
     public void initialize(URL location, ResourceBundle resources) {
         // Configurar columnas
         ColumnaIdProducto.setCellValueFactory(new PropertyValueFactory<>("idProducto"));
-        columnaNombre.setCellValueFactory(new PropertyValueFactory<>("nombre"));
+        columnaNombre.setCellValueFactory(cell -> new ReadOnlyStringWrapper(
+            cell.getValue().getNombre() + " (" + cell.getValue().getUnidadVenta() + ")"));
         columnaValor.setCellValueFactory(new PropertyValueFactory<>("precioParaVender"));
         columnaCantidad.setCellValueFactory(new PropertyValueFactory<>("cantidad"));
 
@@ -123,56 +124,14 @@ public class PedidoController implements Initializable {
 
         confirmacion.showAndWait().ifPresent(resultado -> {
             if (resultado == ButtonType.OK) {
-                // Buscar el producto en la base de datos
-                Productos productoEnBD = ProductoService.buscarProductoPorId(seleccionado.getIdProducto());
-
-                if (productoEnBD != null) {
-                    // Devolver la cantidad al inventario
-                    int cantidadADevolver = seleccionado.getCantidad();
-
-                    // Actualizar la cantidad en la base de datos
-                    productoEnBD.setCantidad(productoEnBD.getCantidad() + cantidadADevolver);
-
-                    try {
-                        // Guardar los cambios en la base de datos
-                        ProductoService.actualizarProducto(productoEnBD);
-
-                        // Actualizar la vista
-                        Platform.runLater(() -> {
-                            // Eliminar del carrito
-                            productosEnCarrito.remove(seleccionado);
-                            if (carritoDTO != null) {
-                                carritoDTO.getProductos().remove(seleccionado);
-                                carritoDTO.actualizarTotal();
-                            }
-
-                            // Actualizar la interfaz
-                            actualizarTotal();
-                            tblProductos.refresh();
-
-                            mostrarAlerta("Éxito", "Producto eliminado del carrito.", Alert.AlertType.INFORMATION);
-                        });
-                    } catch (Exception e) {
-                        LOGGER.log(Level.SEVERE, "Error al actualizar el inventario", e);
-                        mostrarAlerta("Error", "No se pudo actualizar el inventario: " + e.getMessage(),
-                                Alert.AlertType.ERROR);
-                    }
-                } else {
-                    // Si el producto no está en la BD, solo lo quitamos del carrito
-                    Platform.runLater(() -> {
-                        productosEnCarrito.remove(seleccionado);
-                        if (carritoDTO != null) {
-                            carritoDTO.getProductos().remove(seleccionado);
-                            carritoDTO.actualizarTotal();
-                        }
-                        actualizarTotal();
-                        tblProductos.refresh();
-
-                        mostrarAlerta("Advertencia",
-                                "El producto no se encontró en el inventario, pero fue eliminado del carrito.",
-                                Alert.AlertType.WARNING);
-                    });
+                productosEnCarrito.remove(seleccionado);
+                if (carritoDTO != null) {
+                    carritoDTO.getProductos().remove(seleccionado);
+                    carritoDTO.actualizarTotal();
                 }
+                actualizarTotal();
+                tblProductos.refresh();
+                mostrarAlerta("Éxito", "Producto eliminado del carrito.", Alert.AlertType.INFORMATION);
             }
         });
     }
@@ -198,26 +157,9 @@ public class PedidoController implements Initializable {
 
     @FXML
     private void volverMenu(ActionEvent event) {
-        // Devolver productos al inventario antes de volver
         if (carritoDTO != null && carritoDTO.getProductos() != null && !carritoDTO.getProductos().isEmpty()) {
-            // Devolver productos al inventario automáticamente
-            for (Productos producto : carritoDTO.getProductos()) {
-                try {
-                    ProductoService.actualizarStock(
-                        producto.getIdProducto(),
-                        producto.getCantidad(),
-                        false // false para devolver al stock (añadir)
-                    );
-                    LOGGER.log(Level.INFO, "Producto devuelto al inventario: " + producto.getIdProducto() + ", Cantidad: " + producto.getCantidad());
-                } catch (Exception e) {
-                    LOGGER.log(Level.SEVERE, "Error al devolver producto al inventario: " + producto.getIdProducto(), e);
-                }
-            }
-            // Limpiar carrito
             carritoDTO.getProductos().clear();
             carritoDTO.actualizarTotal();
-
-            mostrarAlerta("Operación completada", "Los productos han sido devueltos al inventario.", Alert.AlertType.INFORMATION);
         }
 
         cambiarVentanaConDTO(event, "ventas-view.fxml", "Ventas");
@@ -348,26 +290,9 @@ public class PedidoController implements Initializable {
 
     private void volverAVentas(ActionEvent event) {
         try {
-            // Devolver productos al inventario si hay productos en el carrito
             if (carritoDTO != null && carritoDTO.getProductos() != null && !carritoDTO.getProductos().isEmpty()) {
-                // Devolver productos al inventario automáticamente
-                for (Productos producto : carritoDTO.getProductos()) {
-                    try {
-                        ProductoService.actualizarStock(
-                            producto.getIdProducto(),
-                            producto.getCantidad(),
-                            false // false para devolver al stock (añadir)
-                        );
-                        LOGGER.log(Level.INFO, "Producto devuelto al inventario: " + producto.getIdProducto() + ", Cantidad: " + producto.getCantidad());
-                    } catch (Exception e) {
-                        LOGGER.log(Level.SEVERE, "Error al devolver producto al inventario: " + producto.getIdProducto(), e);
-                    }
-                }
-                // Limpiar carrito
                 carritoDTO.getProductos().clear();
                 carritoDTO.actualizarTotal();
-
-                mostrarAlerta("Operación completada", "Los productos han sido devueltos al inventario.", Alert.AlertType.INFORMATION);
             }
 
             FXMLLoader loader = new FXMLLoader(getClass().getResource("/org/tiendaGUI/ventas-view.fxml"));

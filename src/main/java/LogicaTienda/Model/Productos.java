@@ -5,6 +5,8 @@ import lombok.Setter;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.util.ArrayList;
+import java.util.List;
 
 @Getter
 @Setter
@@ -18,6 +20,10 @@ public class Productos implements Serializable {
     private double precioParaVender;
     private double porcentajeGanancia;
     private int cantidad;
+    private String unidadBase;
+    private String unidadVenta;
+    private int factorConversion;
+    private List<PresentacionVenta> presentaciones;
 
     // No-arg constructor
     public Productos() {
@@ -27,6 +33,10 @@ public class Productos implements Serializable {
         this.precioParaVender = 0.0;
         this.porcentajeGanancia = 0.0;
         this.cantidad = 0;
+        this.unidadBase = "unidad";
+        this.unidadVenta = "unidad";
+        this.factorConversion = 1;
+        this.presentaciones = new ArrayList<>();
     }
 
     public Productos(String idProducto, String nombre, double precio, int cantidad) {
@@ -63,6 +73,35 @@ public class Productos implements Serializable {
     public void calcularPrecioVenta() {
         double precioConGanancia = this.precio * (1 + (this.porcentajeGanancia / 100));
         this.precioParaVender = Math.round(precioConGanancia);
+    }
+
+    /** Cantidad que esta línea de venta consume del inventario en unidad base. */
+    public int getCantidadEnUnidadBase() {
+        if (cantidad < 0 || factorConversion < 1) {
+            throw new IllegalStateException("La cantidad y el factor de conversión deben ser válidos.");
+        }
+        return Math.multiplyExact(cantidad, factorConversion);
+    }
+
+    public String getResumenExistencia() {
+        String unidad = unidadBase == null || unidadBase.isBlank() ? "unidad" : unidadBase;
+        String base = cantidad + " " + unidad;
+        if (presentaciones == null || presentaciones.isEmpty()) {
+            return base;
+        }
+
+        StringBuilder resumen = new StringBuilder(base);
+        for (PresentacionVenta presentacion : presentaciones) {
+            if (presentacion == null || presentacion.getUnidadesBase() <= 1) {
+                continue;
+            }
+            int cantidadPresentaciones = cantidad / presentacion.getUnidadesBase();
+            if (cantidadPresentaciones > 0) {
+                resumen.append(" (o ").append(cantidadPresentaciones).append(" ")
+                        .append(presentacion.getNombre()).append(")");
+            }
+        }
+        return resumen.toString();
     }
 
     @Override
